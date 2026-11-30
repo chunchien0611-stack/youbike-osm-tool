@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>YouBike 2.0 營運庫存收集與分析工具（OSM 期末專題）</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -406,6 +408,31 @@
       cursor: pointer;
     }
     .check-inline input { width: auto; }
+    #stationMap {
+      width: 100%;
+      height: 400px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      z-index: 1;
+      background: #e2e8f0;
+    }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 12.5px;
+      color: #334155;
+      margin: 0 0 10px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -434,6 +461,27 @@
     <section id="tab-collect" class="panel active">
       <div class="alert">
         <strong>資料機制說明：</strong>北市府即時 API 僅提供「當下」車況（無法回溯過去日期）。在此頁設定起訖日期與每日時段，開著分頁即可自動收集並存在瀏覽器本機；若要 24 小時不關電腦抓取，請至「分頁 3」匯出 <code>config.json</code> 搭配 GitHub Actions，再回「分頁 2」直連 GitHub 載入篩選。
+      </div>
+
+      <!-- Interactive YouBike Station Map -->
+      <div class="card">
+        <h2>
+          <span>互動式 YouBike 2.0 站點地圖（直接點擊圓點選取／取消，已選 <span id="mapSelectedCount">0</span> 站）</span>
+          <div class="row">
+            <button id="btnMapNCCU" class="btn-outline btn-sm">飛往：政大周邊</button>
+            <button id="btnMapNTU" class="btn-outline btn-sm">飛往：台大公館</button>
+            <button id="btnMapFitSelected" class="btn-outline btn-sm">縮放至已選站點</button>
+            <button id="btnMapSelectVisible" class="btn-primary btn-sm">＋ 選取畫面內所有站點</button>
+          </div>
+        </h2>
+        <div class="map-legend">
+          <span><span class="legend-dot" style="background:#f59e0b;border:2px solid #0f172a;"></span>已選中（點一下取消）</span>
+          <span><span class="legend-dot" style="background:#10b981;"></span>正常</span>
+          <span><span class="legend-dot" style="background:#dc2626;"></span>缺車（0台可借）</span>
+          <span><span class="legend-dot" style="background:#ea580c;"></span>滿站（0空位可還）</span>
+          <span class="subtext" style="margin:0;">提示：滑鼠移到圓點看即時車況，縮放至目標區域後可按「選取畫面內所有站點」</span>
+        </div>
+        <div id="stationMap"></div>
       </div>
 
       <div class="grid-2">
@@ -867,6 +915,7 @@
         try {
           allApiStations = await fetchYouBikeApi();
           logMsg(`已連線北市府 YouBike 2.0 API，共載入 ${allApiStations.length} 個站點。`);
+          renderMapStations();
           renderStationList();
           renderSelectedChips();
           if (selectedSnoSet.size > 0) renderLiveTable(allApiStations);
@@ -883,6 +932,132 @@
         const rent = Number(s.available_rent_bikes || 0);
         const ret = Number(s.available_return_bikes || 0);
         return Number(s.Quantity ?? s.quantity ?? s.total ?? (rent + ret)) || (rent + ret);
+      }
+
+      // ===== Interactive Leaflet Station Map =====
+      let stationMap = null;
+      const mapMarkers = new Map();
+
+      function initStationMap() {
+        if (stationMap) return;
+        const el = $("stationMap");
+        if (typeof L === "undefined") {
+          el.innerHTML = `<div style="padding:36px;text-align:center;color:var(--muted);">無法載入地圖圖資（請確認網路連線）；下方清單仍可正常選取站點。</div>`;
+          return;
+        }
+        stationMap = L.map("stationMap", { preferCanvas: true }).setView([25.0165, 121.5360], 13);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(stationMap);
+      }
+
+      function markerStyleFor(s, isSelected) {
+        const rent = Number(s.available_rent_bikes || 0);
+        const ret = Number(s.available_return_bikes || 0);
+        if (isSelected) {
+          return { radius: 8, fillColor: "#f59e0b", color: "#0f172a", weight: 2.5, fillOpacity: 0.95 };
+        }
+        let fill = "#10b981";
+        if (rent === 0) fill = "#dc2626";
+        else if (ret === 0) fill = "#ea580c";
+        return { radius: 5.5, fillColor: fill, color: "#ffffff", weight: 1.2, fillOpacity: 0.88 };
+      }
+
+      function toggleStationSelection(sno) {
+        const key = String(sno);
+        if (selectedSnoSet.has(key)) selectedSnoSet.delete(key);
+        else selectedSnoSet.add(key);
+        saveConfig();
+        renderStationList();
+        renderSelectedChips();
+        renderLiveTable(allApiStations);
+      }
+
+      function renderMapStations() {
+        initStationMap();
+        if (!stationMap) return;
+        mapMarkers.forEach(m => m.remove());
+        mapMarkers.clear();
+
+        allApiStations.forEach(s => {
+          const lat = Number(s.latitude);
+          const lng = Number(s.longitude);
+          if (!lat || !lng) return;
+          const sno = String(s.sno);
+          const qty = getStationQty(s);
+          const rent = Number(s.available_rent_bikes || 0);
+          const ret = Number(s.available_return_bikes || 0);
+          const pct = qty > 0 ? Math.round((rent / qty) * 100) : 0;
+          const sel = selectedSnoSet.has(sno);
+
+          const m = L.circleMarker([lat, lng], markerStyleFor(s, sel)).addTo(stationMap);
+          m.bindTooltip(
+            `<strong>${escapeHtml(s.sna)}</strong><br/>總柱數 ${qty}｜可借 ${rent} / 可還 ${ret}（${pct}%）<br/><span style="color:#64748b;">點一下${sel ? "取消" : "選取"}</span>`,
+            { direction: "top", offset: [0, -6] }
+          );
+          m.on("click", () => toggleStationSelection(sno));
+          m._stationData = s;
+          if (sel) m.bringToFront();
+          mapMarkers.set(sno, m);
+        });
+      }
+
+      function updateMapMarkers() {
+        const mc = $("mapSelectedCount");
+        if (mc) mc.textContent = selectedSnoSet.size;
+        if (!stationMap || mapMarkers.size === 0) return;
+        mapMarkers.forEach((m, sno) => {
+          const s = m._stationData;
+          const sel = selectedSnoSet.has(sno);
+          m.setStyle(markerStyleFor(s, sel));
+          const qty = getStationQty(s);
+          const rent = Number(s.available_rent_bikes || 0);
+          const ret = Number(s.available_return_bikes || 0);
+          const pct = qty > 0 ? Math.round((rent / qty) * 100) : 0;
+          m.setTooltipContent(
+            `<strong>${escapeHtml(s.sna)}</strong><br/>總柱數 ${qty}｜可借 ${rent} / 可還 ${ret}（${pct}%）<br/><span style="color:#64748b;">點一下${sel ? "取消" : "選取"}</span>`
+          );
+          if (sel) m.bringToFront();
+        });
+      }
+
+      function fitMapToSelected() {
+        if (!stationMap) return;
+        const pts = [];
+        selectedSnoSet.forEach(sno => {
+          const m = mapMarkers.get(sno);
+          if (m) pts.push(m.getLatLng());
+        });
+        if (!pts.length) {
+          alert("目前尚未選擇任何站點！");
+          return;
+        }
+        stationMap.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 16 });
+      }
+
+      function selectVisibleMapStations() {
+        if (!stationMap) return;
+        const bounds = stationMap.getBounds();
+        const toAdd = [];
+        mapMarkers.forEach((m, sno) => {
+          if (bounds.contains(m.getLatLng()) && !selectedSnoSet.has(sno)) {
+            toAdd.push(sno);
+          }
+        });
+        if (toAdd.length === 0) {
+          logMsg("目前地圖視野內沒有未選取的新站點。");
+          return;
+        }
+        if (toAdd.length > 60 && !confirm(`目前地圖畫面內有 ${toAdd.length} 個未選站點，確定全部加入嗎？（建議先放大地圖再框選）`)) {
+          return;
+        }
+        toAdd.forEach(sno => selectedSnoSet.add(sno));
+        saveConfig();
+        renderStationList();
+        renderSelectedChips();
+        renderLiveTable(allApiStations);
+        logMsg(`🗺️ 已從地圖視野新增 ${toAdd.length} 個站點（共選取 ${selectedSnoSet.size} 站）。`);
       }
 
       function renderStationList() {
@@ -928,6 +1103,7 @@
 
       function renderSelectedChips() {
         $("selectedCount").textContent = selectedSnoSet.size;
+        updateMapMarkers();
         const map = new Map(allApiStations.map(s => [String(s.sno), s.sna]));
         const arr = Array.from(selectedSnoSet);
         if (!arr.length) {
@@ -965,6 +1141,7 @@
         renderStationList();
         renderSelectedChips();
         renderLiveTable(allApiStations);
+        if (selectedSnoSet.size > 0) fitMapToSelected();
         logMsg(`已套用預設群組，共選取 ${selectedSnoSet.size} 個站點。`);
       }
 
@@ -1459,8 +1636,20 @@
           btn.classList.add("active");
           $(`tab-${btn.dataset.tab}`).classList.add("active");
           if (btn.dataset.tab === "share") refreshShareViews();
+          if (btn.dataset.tab === "collect" && stationMap) {
+            setTimeout(() => stationMap.invalidateSize(), 60);
+          }
         });
       });
+
+      $("btnMapNCCU").addEventListener("click", () => {
+        if (stationMap) stationMap.setView([24.9875, 121.5762], 15);
+      });
+      $("btnMapNTU").addEventListener("click", () => {
+        if (stationMap) stationMap.setView([25.0165, 121.5360], 15);
+      });
+      $("btnMapFitSelected").addEventListener("click", fitMapToSelected);
+      $("btnMapSelectVisible").addEventListener("click", selectVisibleMapStations);
 
       $("btnLoadApi").addEventListener("click", loadStationCatalog);
       $("stationSearch").addEventListener("input", renderStationList);
