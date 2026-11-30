@@ -1,0 +1,15 @@
+{
+  "start_date": "2026-12-01",
+  "end_date": "2026-12-14",
+  "daily_start_time": "06:00",
+  "daily_end_time": "23:59",
+  "weekdays_only": false,
+  "station_ids": [],
+  "station_keywords": [
+    "捷運公館站",
+    "臺大",
+    "政大",
+    "捷運動物園站",
+    "捷運木柵站"
+  ]
+}
