@@ -1,0 +1,56 @@
+name: Collect YouBike 2.0 Snapshot
+
+on:
+  schedule:
+    # 每 5 分鐘執行一次（UTC；collect.py 會自動轉台北時間 UTC+8 判斷 config.json）
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "強制立即抓一次（忽略 config.json 日期時間限制）"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: youbike-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run collector
+        run: |
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            python collect.py --force
+          else
+            python collect.py
+          fi
+
+      - name: Commit and push data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "No new data to commit."
+            exit 0
+          fi
+          git commit -m "data: snapshot $(TZ=Asia/Taipei date +'%Y-%m-%d %H:%M')"
+          git pull --rebase --autostash
+          git push
