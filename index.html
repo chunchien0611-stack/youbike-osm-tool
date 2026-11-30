@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouBike 2.0 營運庫存收集與分析工具（OSM 期末專題）</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #d97706;
+      --primary-hover: #b45309;
+      --primary-soft: #fef3c7;
+      --success: #059669;
+      --success-soft: #d1fae5;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --warn: #ea580c;
+      --warn-soft: #ffedd5;
+      --blue: #2563eb;
+      --blue-soft: #dbeafe;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.5px;
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .brand p { margin: 0; font-size: 12px; color: #94a3b8; }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .dot.live {
+      background: #10b981;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.25);
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 20px auto;
+      padding: 0 20px 48px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: #cbd5e1; }
+    .tab-btn.active {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .subtext { font-size: 12.5px; color: var(--muted); margin: 0 0 12px; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+    }
+    input[type="text"],
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14);
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-dark:hover:not(:disabled) { background: #1e293b; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #047857; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+    .btn-outline { background: #fff; color: var(--text); border-color: #cbd5e1; }
+    .btn-outline:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+    .btn-sm { padding: 5px 10px; font-size: 12.5px; }
+
+    .station-list {
+      max-height: 290px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+    .station-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .station-item:last-child { border-bottom: none; }
+    .station-item:hover { background: #f8fafc; }
+    .station-item.selected { background: var(--primary-soft); }
+    .station-meta { font-size: 11.5px; color: var(--muted); }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .chip button {
+      padding: 0 3px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1;
+    }
+    .chip button:hover { color: var(--danger); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 800;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid #f1f5f9;
+      white-space: nowrap;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #334155;
+      position: sticky;
+      top: 0;
+    }
+    td.num, th.num { text-align: right; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .badge-ok { background: var(--success-soft); color: var(--success); }
+    .badge-out { background: var(--danger-soft); color: var(--danger); }
+    .badge-full { background: var(--warn-soft); color: var(--warn); }
+    .badge-info { background: var(--blue-soft); color: var(--blue); }
+
+    .bar-bg {
+      width: 90px;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .bar-fill { height: 100%; background: var(--primary); }
+
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      color: var(--muted);
+      background: #f8fafc;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--text);
+    }
+
+    .log-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    .chart-box {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      background: #fff;
+    }
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      background: var(--blue-soft);
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+    }
+    .code-area {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 0;
+    }
+    .check-inline {
+      flex-direction: row !important;
+      align-items: center;
+      gap: 8px !important;
+      padding-top: 22px;
+      cursor: pointer;
+    }
+    .check-inline input { width: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">YouBike 2.0 × OSM</span>
+      <div>
+        <h1>台北 YouBike 2.0 庫存收集與營運診斷工具</h1>
+        <p>免安裝・純前端・支援日期時段篩選、KPI 統計、疑似調度偵測與 Excel UTF-8 CSV 匯出</p>
+      </div>
+    </div>
+    <div class="header-status">
+      <span class="pill"><span id="liveDot" class="dot"></span><span id="liveStatusText">待命中</span></span>
+      <span class="pill">本機累積：<strong id="localCount">0</strong> 筆</span>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="collect">1. 即時監控與定時抓取</button>
+      <button class="tab-btn" data-tab="analyze">2. 日期時間篩選・KPI 分析・匯出 CSV</button>
+      <button class="tab-btn" data-tab="share">3. 組員共用與 GitHub 設定同步</button>
+    </div>
+
+    <!-- ==================== TAB 1: COLLECT ==================== -->
+    <section id="tab-collect" class="panel active">
+      <div class="alert">
+        <strong>資料機制說明：</strong>北市府即時 API 僅提供「當下」車況（無法回溯過去日期）。在此頁設定起訖日期與每日時段，開著分頁即可自動收集並存在瀏覽器本機；若要 24 小時不關電腦抓取，請至「分頁 3」匯出 <code>config.json</code> 搭配 GitHub Actions，再回「分頁 2」直連 GitHub 載入篩選。
+      </div>
+
+      <div class="grid-2">
+        <!-- Station selector -->
+        <div class="card">
+          <h2>
+            <span>步驟 A：選擇目標站點（已選 <span id="selectedCount">0</span> 站）</span>
+            <button id="btnLoadApi" class="btn-outline btn-sm">重新載入全北市站點</button>
+          </h2>
+          <div class="row" style="margin-bottom: 10px;">
+            <input id="stationSearch" type="text" placeholder="輸入站名、行政區或站號（例：政大、公館、臺大、動物園）" style="flex:1; min-width: 180px;" />
+            <button id="btnPresetNCCU" class="btn-outline btn-sm">快速套用：政大組</button>
+            <button id="btnPresetNTU" class="btn-outline btn-sm">快速套用：台大組</button>
+            <button id="btnClearStations" class="btn-outline btn-sm">清空</button>
+          </div>
+          <div id="selectedChips" class="chips"></div>
+          <div id="stationList" class="station-list">
+            <div style="padding: 20px; text-align: center; color: var(--muted);">點擊「重新載入全北市站點」或載入中…</div>
+          </div>
+        </div>
+
+        <!-- Schedule & control -->
+        <div class="card">
+          <h2>步驟 B：設定抓取日期、時段與頻率（台北時間 UTC+8）</h2>
+          <div class="form-grid">
+            <label>開始日期
+              <input id="cfgStartDate" type="date" />
+            </label>
+            <label>結束日期
+              <input id="cfgEndDate" type="date" />
+            </label>
+            <label>每日開始時間
+              <input id="cfgStartTime" type="time" value="06:00" />
+            </label>
+            <label>每日結束時間
+              <input id="cfgEndTime" type="time" value="23:59" />
+            </label>
+            <label>抓取間隔（分鐘）
+              <select id="cfgInterval">
+                <option value="1">每 1 分鐘（高解析）</option>
+                <option value="3">每 3 分鐘</option>
+                <option value="5" selected>每 5 分鐘（建議）</option>
+                <option value="10">每 10 分鐘</option>
+                <option value="15">每 15 分鐘</option>
+              </select>
+            </label>
+            <label class="check-inline">
+              <input id="cfgWeekdaysOnly" type="checkbox" />
+              僅抓平日（跳過六日）
+            </label>
+          </div>
+
+          <div class="row" style="margin-bottom: 14px;">
+            <button id="btnStartAuto" class="btn-primary">開始定時收集</button>
+            <button id="btnStopAuto" class="btn-danger" disabled>停止收集</button>
+            <button id="btnFetchOnce" class="btn-dark">立即抓一筆（忽略時間限制）</button>
+            <button id="btnExportLocalCsv" class="btn-success">匯出本機累積 CSV</button>
+            <button id="btnClearLocal" class="btn-outline btn-sm">清空本機紀錄</button>
+          </div>
+
+          <p class="subtext">執行紀錄（最近 50 筆事件）：</p>
+          <div id="logBox" class="log-box">準備就緒。</div>
+        </div>
+      </div>
+
+      <!-- Live snapshot table -->
+      <div class="card">
+        <h2>
+          <span>選定站點最新即時車況</span>
+          <span id="lastSnapshotTime" class="subtext" style="margin:0;">尚未抓取</span>
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>站號 (sno)</th>
+                <th>站名</th>
+                <th>行政區</th>
+                <th class="num">總柱數</th>
+                <th class="num">可借車數</th>
+                <th class="num">可還空位</th>
+                <th>庫存率</th>
+                <th>狀態</th>
+                <th>API 更新時間</th>
+              </tr>
+            </thead>
+            <tbody id="liveTableBody">
+              <tr><td colspan="9" style="text-align:center; color:var(--muted); padding:20px;">請先選擇站點並按「立即抓一筆」或「開始定時收集」</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ANALYZE & EXPORT ==================== -->
+    <section id="tab-analyze" class="panel">
+      <div class="card">
+        <h2>步驟 1：載入資料來源（可多檔合併去重）</h2>
+        <div class="grid-2" style="margin-bottom:0;">
+          <div>
+            <div id="dropzone" class="dropzone">
+              <strong>拖曳多個 CSV 檔到這裡，或點擊選檔</strong><br />
+              <span style="font-size:12px;">相容本工具匯出檔與 GitHub Actions 產生的 <code>data/YYYY-MM-DD.csv</code></span>
+              <input id="fileInput" type="file" accept=".csv" multiple style="display:none;" />
+            </div>
+            <div class="row" style="margin-top:10px;">
+              <button id="btnUseLocalData" class="btn-dark btn-sm">載入本機累積資料</button>
+              <button id="btnClearAnalyzeData" class="btn-outline btn-sm">清空已載入資料</button>
+              <span id="loadedSourceInfo" class="subtext" style="margin:0;">目前載入：0 筆</span>
+            </div>
+          </div>
+
+          <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px; background:#f8fafc;">
+            <strong style="font-size:13.5px;">直接從組員共用的 GitHub Public Repo 拉取 <code>data/*.csv</code></strong>
+            <p class="subtext" style="margin:4px 0 10px;">免裝 Git！輸入 <code>帳號/Repo名稱</code> 即可自動下載合併所有日期檔。</p>
+            <div class="row">
+              <input id="ghRepo" type="text" value="chunchien0611-stack/youbike-osm-tool" placeholder="例如：yourname/youbike-osm" style="flex:1; min-width:160px;" />
+              <input id="ghBranch" type="text" value="main" style="width:85px;" title="分支名稱" />
+              <button id="btnLoadGithub" class="btn-primary btn-sm">拉取雲端資料</button>
+            </div>
+            <div id="ghStatus" class="subtext" style="margin:6px 0 0;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>步驟 2：自訂日期時間、時段與站點篩選</h2>
+        <div class="form-grid">
+          <label>起始日期時間
+            <input id="fltStartDt" type="datetime-local" />
+          </label>
+          <label>結束日期時間
+            <input id="fltEndDt" type="datetime-local" />
+          </label>
+          <label>每日起始時段（選填）
+            <input id="fltWinStart" type="time" />
+          </label>
+          <label>每日結束時段（選填）
+            <input id="fltWinEnd" type="time" />
+          </label>
+          <label>平假日篩選
+            <select id="fltDayType">
+              <option value="all">全部（平日＋假日）</option>
+              <option value="weekday">僅平日（週一～週五）</option>
+              <option value="weekend">僅假日（週六～週日）</option>
+            </select>
+          </label>
+          <label>站名關鍵字（選填）
+            <input id="fltKeyword" type="text" placeholder="例：政大、公館" />
+          </label>
+          <label>疑似調度車門檻（單次 |Δ車數| ≥）
+            <input id="fltRebalThresh" type="number" min="3" max="40" value="8" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="btnApplyFilter" class="btn-primary">套用篩選並重算 KPI</button>
+          <button id="btnQuickAM" class="btn-outline btn-sm">早尖峰 07:30–09:30</button>
+          <button id="btnQuickPM" class="btn-outline btn-sm">晚尖峰 17:00–19:30</button>
+          <button id="btnQuickAllDay" class="btn-outline btn-sm">全天時段</button>
+          <span style="flex:1;"></span>
+          <button id="btnExportFilteredCsv" class="btn-success">匯出篩選明細 CSV</button>
+          <button id="btnExportKpiCsv" class="btn-dark">匯出 KPI 摘要 CSV</button>
+        </div>
+      </div>
+
+      <!-- Summary KPIs -->
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label">篩選後資料筆數</div>
+          <div id="kpiTotalRows" class="kpi-value">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">涵蓋站點數</div>
+          <div id="kpiStations" class="kpi-value">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">整體平均缺車率 (Stockout)</div>
+          <div id="kpiAvgStockout" class="kpi-value" style="color:var(--danger);">0.0%</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">整體平均滿站率 (Saturation)</div>
+          <div id="kpiAvgSat" class="kpi-value" style="color:var(--warn);">0.0%</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">整體有效服務時間比</div>
+          <div id="kpiAvgEff" class="kpi-value" style="color:var(--success);">0.0%</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">偵測疑似調度車次數</div>
+          <div id="kpiRebalCount" class="kpi-value" style="color:var(--blue);">0</div>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div class="card">
+        <h2>
+          <span>單站庫存率時間序列圖（含缺車／滿站／疑似調度標記）</span>
+          <div class="row">
+            <select id="chartStationSelect" style="min-width: 240px;"></select>
+            <button id="btnDownloadPng" class="btn-outline btn-sm">下載圖表 PNG（貼 PPT）</button>
+          </div>
+        </h2>
+        <div class="chart-box" id="chartContainer">
+          <div style="text-align:center; color:var(--muted); padding:32px;">請先載入並篩選資料以產生時間序列圖</div>
+        </div>
+      </div>
+
+      <!-- KPI Table -->
+      <div class="card">
+        <h2>各站點 OSM 營運績效診斷表（依缺車率降冪排序）</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>站號</th>
+                <th>站名</th>
+                <th class="num">總柱數</th>
+                <th class="num">觀測筆數</th>
+                <th class="num">平均庫存率</th>
+                <th class="num">缺車率 (%)</th>
+                <th class="num">滿站率 (%)</th>
+                <th class="num">有效服務比 (%)</th>
+                <th class="num">疑似補車</th>
+                <th class="num">疑似收車</th>
+              </tr>
+            </thead>
+            <tbody id="kpiTableBody">
+              <tr><td colspan="10" style="text-align:center; color:var(--muted); padding:20px;">尚無分析資料</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SHARE ==================== -->
+    <section id="tab-share" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>方式 1：產生組員共用網址（GitHub Pages 或本機都可用）</h2>
+          <p class="subtext">把這個 <code>index.html</code> 放進 GitHub Repo 並開啟 <strong>Settings → Pages</strong>，再按下方按鈕複製網址傳給組員，組員點開會自動載入你選好的站點、日期區間與 GitHub Repo！</p>
+          <div class="row" style="margin-bottom:10px;">
+            <button id="btnCopyShareUrl" class="btn-primary">複製組員共用連結</button>
+            <span id="shareUrlMsg" class="subtext" style="margin:0;"></span>
+          </div>
+          <textarea id="shareUrlPreview" rows="3" readonly></textarea>
+        </div>
+
+        <div class="card">
+          <h2>方式 2：同步匯出 <code>config.json</code>（給 GitHub Actions 自動抓）</h2>
+          <p class="subtext">把這份 JSON 貼回 GitHub Repo 的 <code>config.json</code>，雲端每 5 分鐘就會照你選的站點與日期自動跑。</p>
+          <div class="row" style="margin-bottom:10px;">
+            <button id="btnDownloadConfig" class="btn-dark btn-sm">下載 config.json</button>
+            <button id="btnCopyConfig" class="btn-outline btn-sm">複製 JSON 內容</button>
+          </div>
+          <pre id="configPreview" class="code-area"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const API_URL = "https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json";
+      const STORAGE_DATA_KEY = "youbike_osm_records_v1";
+      const STORAGE_CFG_KEY = "youbike_osm_config_v1";
+      const CSV_HEADERS = [
+        "fetched_at", "mday", "info_time", "sno", "sna", "sarea",
+        "quantity", "available_rent_bikes", "available_return_bikes",
+        "act", "occupancy_rate", "is_stockout", "is_saturation",
+        "latitude", "longitude"
+      ];
+
+      let allApiStations = [];
+      let selectedSnoSet = new Set();
+      let autoTimer = null;
+      let localRecords = [];
+      let loadedRecords = [];
+      let filteredRecords = [];
+      let kpiSummary = [];
+
+      const $ = (id) => document.getElementById(id);
+
+      // ===== Time helpers (always Taipei UTC+8) =====
+      function getTaipeiNow() {
+        const now = new Date();
+        const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+        return new Date(utcMs + 8 * 3600000);
+      }
+
+      function pad2(n) { return String(n).padStart(2, "0"); }
+
+      function fmtDate(d) {
+        return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      }
+
+      function fmtDateTime(d) {
+        return `${fmtDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+      }
+
+      function fmtHM(d) {
+        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      }
+
+      function inTimeWindow(hm, startHm, endHm) {
+        if (!startHm || !endHm) return true;
+        if (startHm <= endHm) return hm >= startHm && hm <= endHm;
+        return hm >= startHm || hm <= endHm;
+      }
+
+      function logMsg(msg) {
+        const box = $("logBox");
+        const line = `[${fmtDateTime(getTaipeiNow())}] ${msg}`;
+        const lines = box.textContent ? box.textContent.split("\n") : [];
+        lines.push(line);
+        box.textContent = lines.slice(-50).join("\n");
+        box.scrollTop = box.scrollHeight;
+      }
+
+      // ===== Persistence =====
+      function loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_DATA_KEY);
+          if (raw) localRecords = JSON.parse(raw);
+        } catch (e) {
+          localRecords = [];
+        }
+        try {
+          const cfgRaw = localStorage.getItem(STORAGE_CFG_KEY);
+          if (cfgRaw) {
+            const c = JSON.parse(cfgRaw);
+            if (Array.isArray(c.station_ids)) selectedSnoSet = new Set(c.station_ids.map(String));
+            if (c.start_date) $("cfgStartDate").value = c.start_date;
+            if (c.end_date) $("cfgEndDate").value = c.end_date;
+            if (c.daily_start_time) $("cfgStartTime").value = c.daily_start_time;
+            if (c.daily_end_time) $("cfgEndTime").value = c.daily_end_time;
+            if (c.interval) $("cfgInterval").value = String(c.interval);
+            if (typeof c.weekdays_only === "boolean") $("cfgWeekdaysOnly").checked = c.weekdays_only;
+            if (c.gh_repo) $("ghRepo").value = c.gh_repo;
+            if (c.gh_branch) $("ghBranch").value = c.gh_branch;
+          }
+        } catch (e) {}
+
+        // Default dates if empty: today ~ +13 days
+        const now = getTaipeiNow();
+        if (!$("cfgStartDate").value) $("cfgStartDate").value = fmtDate(now);
+        if (!$("cfgEndDate").value) {
+          const end = new Date(now.getTime() + 13 * 86400000);
+          $("cfgEndDate").value = fmtDate(end);
+        }
+        updateLocalCountUI();
+      }
+
+      function saveConfig() {
+        const cfg = buildConfigObj();
+        localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify({
+          ...cfg,
+          interval: Number($("cfgInterval").value),
+          gh_repo: $("ghRepo").value.trim(),
+          gh_branch: $("ghBranch").value.trim() || "main"
+        }));
+        refreshShareViews();
+      }
+
+      function saveLocalRecords() {
+        try {
+          localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(localRecords));
+        } catch (e) {
+          logMsg("⚠️ 本機儲存空間已接近上限，請先按「匯出本機累積 CSV」備份後再清空！");
+        }
+        updateLocalCountUI();
+      }
+
+      function updateLocalCountUI() {
+        $("localCount").textContent = localRecords.length.toLocaleString();
+      }
+
+      function buildConfigObj() {
+        return {
+          start_date: $("cfgStartDate").value,
+          end_date: $("cfgEndDate").value,
+          daily_start_time: $("cfgStartTime").value || "06:00",
+          daily_end_time: $("cfgEndTime").value || "23:59",
+          weekdays_only: $("cfgWeekdaysOnly").checked,
+          station_ids: Array.from(selectedSnoSet).sort(),
+          station_keywords: []
+        };
+      }
+
+      // ===== URL Query Sync for Teammates =====
+      function applyUrlParams() {
+        const p = new URLSearchParams(window.location.search);
+        if (p.has("stations")) {
+          const ids = p.get("stations").split(",").map(s => s.trim()).filter(Boolean);
+          if (ids.length) selectedSnoSet = new Set(ids);
+        }
+        if (p.get("start")) $("cfgStartDate").value = p.get("start");
+        if (p.get("end")) $("cfgEndDate").value = p.get("end");
+        if (p.get("tstart")) $("cfgStartTime").value = p.get("tstart");
+        if (p.get("tend")) $("cfgEndTime").value = p.get("tend");
+        if (p.get("repo")) $("ghRepo").value = p.get("repo");
+        if (p.get("branch")) $("ghBranch").value = p.get("branch");
+      }
+
+      function refreshShareViews() {
+        const cfg = buildConfigObj();
+        $("configPreview").textContent = JSON.stringify(cfg, null, 2);
+        const base = window.location.href.split("?")[0].split("#")[0];
+        const p = new URLSearchParams();
+        if (cfg.station_ids.length) p.set("stations", cfg.station_ids.join(","));
+        if (cfg.start_date) p.set("start", cfg.start_date);
+        if (cfg.end_date) p.set("end", cfg.end_date);
+        if (cfg.daily_start_time) p.set("tstart", cfg.daily_start_time);
+        if (cfg.daily_end_time) p.set("tend", cfg.daily_end_time);
+        if ($("ghRepo").value.trim()) p.set("repo", $("ghRepo").value.trim());
+        if ($("ghBranch").value.trim() && $("ghBranch").value.trim() !== "main") {
+          p.set("branch", $("ghBranch").value.trim());
+        }
+        $("shareUrlPreview").value = `${base}?${p.toString()}`;
+      }
+
+      // ===== API & Station Picker =====
+      async function fetchYouBikeApi() {
+        const res = await fetch(API_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      }
+
+      async function loadStationCatalog() {
+        $("btnLoadApi").disabled = true;
+        $("btnLoadApi").textContent = "載入中…";
+        try {
+          allApiStations = await fetchYouBikeApi();
+          logMsg(`已連線北市府 YouBike 2.0 API，共載入 ${allApiStations.length} 個站點。`);
+          renderStationList();
+          renderSelectedChips();
+          if (selectedSnoSet.size > 0) renderLiveTable(allApiStations);
+        } catch (err) {
+          logMsg(`❌ 無法連線 API：${err.message}（請確認網路或關閉廣告阻擋器）`);
+          $("stationList").innerHTML = `<div style="padding:18px;color:var(--danger);">連線 API 失敗：${err.message}</div>`;
+        } finally {
+          $("btnLoadApi").disabled = false;
+          $("btnLoadApi").textContent = "重新載入全北市站點";
+        }
+      }
+
+      function renderStationList() {
+        const kw = $("stationSearch").value.trim().toLowerCase();
+        const filtered = allApiStations.filter(s => {
+          if (!kw) return true;
+          return (s.sna || "").toLowerCase().includes(kw)
+            || (s.sarea || "").toLowerCase().includes(kw)
+            || String(s.sno || "").includes(kw);
+        }).slice(0, 120);
+
+        if (!filtered.length) {
+          $("stationList").innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);">查無符合站點</div>`;
+          return;
+        }
+        $("stationList").innerHTML = filtered.map(s => {
+          const sno = String(s.sno);
+          const sel = selectedSnoSet.has(sno);
+          return `
+            <div class="station-item ${sel ? "selected" : ""}" data-sno="${sno}">
+              <div>
+                <div><strong>${escapeHtml(s.sna)}</strong></div>
+                <div class="station-meta">${sno} ・ ${escapeHtml(s.sarea || "")} ・ 總柱數 ${s.quantity} ・ 可借 ${s.available_rent_bikes} / 可還 ${s.available_return_bikes}</div>
+              </div>
+              <input type="checkbox" ${sel ? "checked" : ""} tabindex="-1" />
+            </div>
+          `;
+        }).join("");
+
+        $("stationList").querySelectorAll(".station-item").forEach(el => {
+          el.addEventListener("click", () => {
+            const sno = el.dataset.sno;
+            if (selectedSnoSet.has(sno)) selectedSnoSet.delete(sno);
+            else selectedSnoSet.add(sno);
+            saveConfig();
+            renderStationList();
+            renderSelectedChips();
+            renderLiveTable(allApiStations);
+          });
+        });
+      }
+
+      function renderSelectedChips() {
+        $("selectedCount").textContent = selectedSnoSet.size;
+        const map = new Map(allApiStations.map(s => [String(s.sno), s.sna]));
+        const arr = Array.from(selectedSnoSet);
+        if (!arr.length) {
+          $("selectedChips").innerHTML = `<span class="subtext" style="margin:0;">尚未選擇站點，可點下方清單或按快速套用。</span>`;
+          return;
+        }
+        $("selectedChips").innerHTML = arr.map(sno => {
+          const name = (map.get(sno) || sno).replace(/^YouBike2\.0_/, "");
+          return `<span class="chip">${escapeHtml(name)}<button data-rm="${sno}" title="移除">×</button></span>`;
+        }).join("");
+        $("selectedChips").querySelectorAll("button[data-rm]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            selectedSnoSet.delete(btn.dataset.rm);
+            saveConfig();
+            renderStationList();
+            renderSelectedChips();
+            renderLiveTable(allApiStations);
+          });
+        });
+      }
+
+      function applyPreset(keywords) {
+        if (!allApiStations.length) {
+          logMsg("請先等待站點清單載入完成。");
+          return;
+        }
+        selectedSnoSet.clear();
+        allApiStations.forEach(s => {
+          const name = s.sna || "";
+          if (keywords.some(k => name.includes(k))) {
+            selectedSnoSet.add(String(s.sno));
+          }
+        });
+        saveConfig();
+        renderStationList();
+        renderSelectedChips();
+        renderLiveTable(allApiStations);
+        logMsg(`已套用預設群組，共選取 ${selectedSnoSet.size} 個站點。`);
+      }
+
+      // ===== Collector Logic =====
+      function checkScheduleWindow(now) {
+        const startDate = $("cfgStartDate").value;
+        const endDate = $("cfgEndDate").value;
+        const startTime = $("cfgStartTime").value || "00:00";
+        const endTime = $("cfgEndTime").value || "23:59";
+        const weekdaysOnly = $("cfgWeekdaysOnly").checked;
+
+        const today = fmtDate(now);
+        if (startDate && today < startDate) return { ok: false, reason: `未到開始日期 (${startDate})` };
+        if (endDate && today > endDate) return { ok: false, reason: `已超過結束日期 (${endDate})` };
+        if (weekdaysOnly && (now.getDay() === 0 || now.getDay() === 6)) {
+          return { ok: false, reason: "今日為週末且勾選僅抓平日" };
+        }
+        const hm = fmtHM(now);
+        if (!inTimeWindow(hm, startTime, endTime)) {
+          return { ok: false, reason: `目前 ${hm} 不在時段 ${startTime}–${endTime}` };
+        }
+        return { ok: true, reason: "OK" };
+      }
+
+      async function collectSnapshot(force = false) {
+        if (selectedSnoSet.size === 0) {
+          logMsg("⚠️ 請先至少選擇 1 個站點再抓取。");
+          return;
+        }
+        const now = getTaipeiNow();
+        if (!force) {
+          const chk = checkScheduleWindow(now);
+          if (!chk.ok) {
+            logMsg(`[略過] ${chk.reason}`);
+            return;
+          }
+        }
+        try {
+          const data = await fetchYouBikeApi();
+          allApiStations = data;
+          const fetchedAt = fmtDateTime(now);
+          const picked = data.filter(s => selectedSnoSet.has(String(s.sno)));
+          picked.forEach(s => {
+            const qty = Number(s.quantity || 0);
+            const rent = Number(s.available_rent_bikes || 0);
+            const ret = Number(s.available_return_bikes || 0);
+            localRecords.push({
+              fetched_at: fetchedAt,
+              mday: s.mday || "",
+              info_time: s.infoTime || "",
+              sno: String(s.sno),
+              sna: s.sna || "",
+              sarea: s.sarea || "",
+              quantity: qty,
+              available_rent_bikes: rent,
+              available_return_bikes: ret,
+              act: String(s.act ?? ""),
+              occupancy_rate: qty > 0 ? +(rent / qty).toFixed(4) : "",
+              is_stockout: rent === 0 ? 1 : 0,
+              is_saturation: ret === 0 ? 1 : 0,
+              latitude: s.latitude ?? "",
+              longitude: s.longitude ?? ""
+            });
+          });
+          saveLocalRecords();
+          renderLiveTable(data);
+          $("lastSnapshotTime").textContent = `最新快照：${fetchedAt}`;
+          logMsg(`✅ 成功寫入 ${picked.length} 筆快照（本機總計 ${localRecords.length} 筆）`);
+        } catch (err) {
+          logMsg(`❌ 抓取失敗：${err.message}`);
+        }
+      }
+
+      function renderLiveTable(stations) {
+        const picked = stations.filter(s => selectedSnoSet.has(String(s.sno)));
+        const tbody = $("liveTableBody");
+        if (!picked.length) {
+          tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px;">尚未選擇站點</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = picked.map(s => {
+          const qty = Number(s.quantity || 0);
+          const rent = Number(s.available_rent_bikes || 0);
+          const ret = Number(s.available_return_bikes || 0);
+          const pct = qty > 0 ? Math.round((rent / qty) * 100) : 0;
+          let badge = `<span class="badge badge-ok">正常</span>`;
+          if (rent === 0) badge = `<span class="badge badge-out">缺車</span>`;
+          else if (ret === 0) badge = `<span class="badge badge-full">滿站</span>`;
+          return `
+            <tr>
+              <td>${escapeHtml(String(s.sno))}</td>
+              <td><strong>${escapeHtml(s.sna)}</strong></td>
+              <td>${escapeHtml(s.sarea || "")}</td>
+              <td class="num">${qty}</td>
+              <td class="num">${rent}</td>
+              <td class="num">${ret}</td>
+              <td><span class="bar-bg"><span class="bar-fill" style="width:${pct}%;"></span></span>${pct}%</td>
+              <td>${badge}</td>
+              <td>${escapeHtml(s.mday || "")}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      function startAutoCollect() {
+        if (selectedSnoSet.size === 0) {
+          alert("請先選擇至少 1 個站點！");
+          return;
+        }
+        saveConfig();
+        const mins = Number($("cfgInterval").value) || 5;
+        $("btnStartAuto").disabled = true;
+        $("btnStopAuto").disabled = false;
+        $("liveDot").classList.add("live");
+        $("liveStatusText").textContent = `自動收集中（每 ${mins} 分鐘）`;
+        logMsg(`▶ 啟動定時收集：每 ${mins} 分鐘檢查一次。`);
+        collectSnapshot(false);
+        autoTimer = setInterval(() => collectSnapshot(false), mins * 60000);
+      }
+
+      function stopAutoCollect() {
+        if (autoTimer) clearInterval(autoTimer);
+        autoTimer = null;
+        $("btnStartAuto").disabled = false;
+        $("btnStopAuto").disabled = true;
+        $("liveDot").classList.remove("live");
+        $("liveStatusText").textContent = "已停止";
+        logMsg("■ 已停止定時收集。");
+      }
+
+      // ===== CSV Export & Parser (UTF-8 BOM for Excel) =====
+      function toCsvCell(val) {
+        const s = val === null || val === undefined ? "" : String(val);
+        if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+        return s;
+      }
+
+      function downloadCsv(filename, headers, rows) {
+        if (!rows.length) {
+          alert("目前沒有可匯出的資料！");
+          return;
+        }
+        const lines = [headers.map(toCsvCell).join(",")];
+        for (const r of rows) {
+          lines.push(headers.map(h => toCsvCell(r[h])).join(","));
+        }
+        const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function parseCsvText(text) {
+        const clean = text.replace(/^\uFEFF/, "");
+        const rows = [];
+        let cur = [];
+        let field = "";
+        let inQuotes = false;
+        for (let i = 0; i < clean.length; i++) {
+          const ch = clean[i];
+          if (inQuotes) {
+            if (ch === '"') {
+              if (clean[i + 1] === '"') { field += '"'; i++; }
+              else inQuotes = false;
+            } else field += ch;
+          } else {
+            if (ch === '"') inQuotes = true;
+            else if (ch === ",") { cur.push(field); field = ""; }
+            else if (ch === "\n") {
+              cur.push(field.replace(/\r$/, ""));
+              if (cur.some(x => x !== "")) rows.push(cur);
+              cur = []; field = "";
+            } else field += ch;
+          }
+        }
+        if (field.length || cur.length) {
+          cur.push(field.replace(/\r$/, ""));
+          if (cur.some(x => x !== "")) rows.push(cur);
+        }
+        if (rows.length < 2) return [];
+        const headers = rows[0].map(h => h.trim());
+        const out = [];
+        for (let i = 1; i < rows.length; i++) {
+          const obj = {};
+          headers.forEach((h, idx) => { obj[h] = rows[i][idx] ?? ""; });
+          // Normalize numeric fields
+          obj.quantity = Number(obj.quantity || 0);
+          obj.available_rent_bikes = Number(obj.available_rent_bikes || 0);
+          obj.available_return_bikes = Number(obj.available_return_bikes || 0);
+          obj.is_stockout = obj.is_stockout !== "" ? Number(obj.is_stockout) : (obj.available_rent_bikes === 0 ? 1 : 0);
+          obj.is_saturation = obj.is_saturation !== "" ? Number(obj.is_saturation) : (obj.available_return_bikes === 0 ? 1 : 0);
+          if (obj.occupancy_rate === "" || obj.occupancy_rate === undefined) {
+            obj.occupancy_rate = obj.quantity > 0 ? +(obj.available_rent_bikes / obj.quantity).toFixed(4) : 0;
+          } else {
+            obj.occupancy_rate = Number(obj.occupancy_rate);
+          }
+          if (obj.fetched_at && obj.sno) out.push(obj);
+        }
+        return out;
+      }
+
+      function mergeRecords(newRows, sourceLabel) {
+        const seen = new Set(loadedRecords.map(r => `${r.fetched_at}|${r.sno}`));
+        let added = 0;
+        for (const r of newRows) {
+          const key = `${r.fetched_at}|${r.sno}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            loadedRecords.push(r);
+            added++;
+          }
+        }
+        loadedRecords.sort((a, b) => a.fetched_at.localeCompare(b.fetched_at));
+        $("loadedSourceInfo").textContent = `目前載入：${loadedRecords.length.toLocaleString()} 筆（本次新增 ${added.toLocaleString()} 筆，來源：${sourceLabel}）`;
+        autoFillFilterDates();
+        runFilterAndAnalyze();
+      }
+
+      function autoFillFilterDates() {
+        if (!loadedRecords.length) return;
+        const first = loadedRecords[0].fetched_at.slice(0, 16).replace(" ", "T");
+        const last = loadedRecords[loadedRecords.length - 1].fetched_at.slice(0, 16).replace(" ", "T");
+        if (!$("fltStartDt").value) $("fltStartDt").value = first;
+        if (!$("fltEndDt").value) $("fltEndDt").value = last;
+      }
+
+      async function loadFromGithub() {
+        const repo = $("ghRepo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
+        const branch = $("ghBranch").value.trim() || "main";
+        if (!repo || !repo.includes("/")) {
+          $("ghStatus").textContent = "請輸入正確格式，例如 yourname/youbike-osm";
+          return;
+        }
+        saveConfig();
+        $("btnLoadGithub").disabled = true;
+        $("ghStatus").textContent = "正在查詢 GitHub data/ 目錄…";
+        try {
+          const listRes = await fetch(`https://api.github.com/repos/${repo}/contents/data?ref=${encodeURIComponent(branch)}`);
+          if (!listRes.ok) throw new Error(`無法讀取目錄（HTTP ${listRes.status}，請確認 Repo 為 Public 且有 data/ 資料夾）`);
+          const files = (await listRes.json()).filter(f => f.name.endsWith(".csv") && f.download_url);
+          if (!files.length) throw new Error("data/ 內目前沒有任何 .csv 檔案");
+
+          let all = [];
+          for (let i = 0; i < files.length; i++) {
+            $("ghStatus").textContent = `下載中 (${i + 1}/${files.length})：${files[i].name}`;
+            const r = await fetch(files[i].download_url);
+            if (!r.ok) continue;
+            const txt = await r.text();
+            all = all.concat(parseCsvText(txt));
+          }
+          mergeRecords(all, `GitHub (${files.length} 檔)`);
+          $("ghStatus").textContent = `✅ 已完成載入 ${files.length} 個檔案！`;
+        } catch (err) {
+          $("ghStatus").textContent = `❌ ${err.message}`;
+        } finally {
+          $("btnLoadGithub").disabled = false;
+        }
+      }
+
+      // ===== Filter, KPI & Rebalancing Detection =====
+      function parseLocalTs(s) {
+        // "YYYY-MM-DD HH:MM:SS" -> comparable string & Date for weekday
+        const clean = String(s || "").trim().replace("T", " ");
+        const [dPart, tPart = "00:00:00"] = clean.split(" ");
+        const [y, m, d] = dPart.split("-").map(Number);
+        const dt = new Date(y, (m || 1) - 1, d || 1);
+        return { norm: `${dPart} ${tPart.length === 5 ? tPart + ":00" : tPart}`, hm: tPart.slice(0, 5), dow: dt.getDay() };
+      }
+
+      function runFilterAndAnalyze() {
+        const startStr = $("fltStartDt").value ? $("fltStartDt").value.replace("T", " ") + ":00" : "";
+        const endStr = $("fltEndDt").value ? $("fltEndDt").value.replace("T", " ") + ":59" : "";
+        const winStart = $("fltWinStart").value;
+        const winEnd = $("fltWinEnd").value;
+        const dayType = $("fltDayType").value;
+        const kw = $("fltKeyword").value.trim().toLowerCase();
+        const rebalThresh = Math.max(1, Number($("fltRebalThresh").value) || 8);
+
+        filteredRecords = loadedRecords.filter(r => {
+          const t = parseLocalTs(r.fetched_at);
+          if (startStr && t.norm < startStr) return false;
+          if (endStr && t.norm > endStr) return false;
+          if (dayType === "weekday" && (t.dow === 0 || t.dow === 6)) return false;
+          if (dayType === "weekend" && t.dow !== 0 && t.dow !== 6) return false;
+          if (winStart && winEnd && !inTimeWindow(t.hm, winStart, winEnd)) return false;
+          if (kw && !(r.sna || "").toLowerCase().includes(kw) && !String(r.sno).includes(kw)) return false;
+          return true;
+        });
+
+        // Group by station & detect rebalancing jumps
+        const byStation = new Map();
+        for (const r of filteredRecords) {
+          if (!byStation.has(r.sno)) byStation.set(r.sno, []);
+          byStation.get(r.sno).push(r);
+        }
+
+        kpiSummary = [];
+        let totRows = 0, totOut = 0, totSat = 0, totRebal = 0;
+
+        for (const [sno, list] of byStation.entries()) {
+          list.sort((a, b) => a.fetched_at.localeCompare(b.fetched_at));
+          let outN = 0, satN = 0, occSum = 0, addTruck = 0, remTruck = 0;
+          for (let i = 0; i < list.length; i++) {
+            const cur = list[i];
+            outN += cur.is_stockout ? 1 : 0;
+            satN += cur.is_saturation ? 1 : 0;
+            occSum += Number(cur.occupancy_rate || 0);
+            cur._rebal = 0;
+            if (i > 0) {
+              const prev = list[i - 1];
+              // Only compare if gap <= 20 min and same date
+              if (cur.fetched_at.slice(0, 10) === prev.fetched_at.slice(0, 10)) {
+                const delta = cur.available_rent_bikes - prev.available_rent_bikes;
+                if (delta >= rebalThresh) { addTruck++; cur._rebal = 1; }
+                else if (delta <= -rebalThresh) { remTruck++; cur._rebal = -1; }
+              }
+            }
+          }
+          const n = list.length;
+          totRows += n; totOut += outN; totSat += satN; totRebal += (addTruck + remTruck);
+          kpiSummary.push({
+            sno,
+            sna: list[n - 1].sna,
+            quantity: list[n - 1].quantity,
+            observations: n,
+            avg_occupancy_pct: +(occSum / n * 100).toFixed(1),
+            stockout_rate_pct: +(outN / n * 100).toFixed(1),
+            saturation_rate_pct: +(satN / n * 100).toFixed(1),
+            effective_service_pct: +(Math.max(0, 1 - (outN + satN) / n) * 100).toFixed(1),
+            suspected_replenish: addTruck,
+            suspected_removal: remTruck
+          });
+        }
+
+        kpiSummary.sort((a, b) => b.stockout_rate_pct - a.stockout_rate_pct);
+
+        $("kpiTotalRows").textContent = totRows.toLocaleString();
+        $("kpiStations").textContent = kpiSummary.length;
+        $("kpiAvgStockout").textContent = totRows ? `${(totOut / totRows * 100).toFixed(1)}%` : "0.0%";
+        $("kpiAvgSat").textContent = totRows ? `${(totSat / totRows * 100).toFixed(1)}%` : "0.0%";
+        $("kpiAvgEff").textContent = totRows ? `${(Math.max(0, 1 - (totOut + totSat) / totRows) * 100).toFixed(1)}%` : "0.0%";
+        $("kpiRebalCount").textContent = totRebal;
+
+        renderKpiTable();
+        populateChartSelect(byStation);
+      }
+
+      function renderKpiTable() {
+        const tbody = $("kpiTableBody");
+        if (!kpiSummary.length) {
+          tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px;">無符合篩選條件的資料</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = kpiSummary.map(k => `
+          <tr>
+            <td>${escapeHtml(k.sno)}</td>
+            <td><strong>${escapeHtml(k.sna)}</strong></td>
+            <td class="num">${k.quantity}</td>
+            <td class="num">${k.observations}</td>
+            <td class="num">${k.avg_occupancy_pct}%</td>
+            <td class="num" style="color:${k.stockout_rate_pct >= 10 ? "var(--danger)" : "inherit"};font-weight:${k.stockout_rate_pct >= 10 ? 700 : 400};">${k.stockout_rate_pct}%</td>
+            <td class="num" style="color:${k.saturation_rate_pct >= 10 ? "var(--warn)" : "inherit"};font-weight:${k.saturation_rate_pct >= 10 ? 700 : 400};">${k.saturation_rate_pct}%</td>
+            <td class="num" style="color:var(--success);font-weight:700;">${k.effective_service_pct}%</td>
+            <td class="num">${k.suspected_replenish}</td>
+            <td class="num">${k.suspected_removal}</td>
+          </tr>
+        `).join("");
+      }
+
+      // ===== SVG Time-Series Chart =====
+      let currentStationSeriesMap = new Map();
+
+      function populateChartSelect(byStation) {
+        currentStationSeriesMap = byStation;
+        const sel = $("chartStationSelect");
+        const prev = sel.value;
+        sel.innerHTML = kpiSummary.map(k => `<option value="${k.sno}">${escapeHtml(k.sna)} (缺車 ${k.stockout_rate_pct}%)</option>`).join("");
+        if (prev && byStation.has(prev)) sel.value = prev;
+        drawStationChart();
+      }
+
+      function drawStationChart() {
+        const container = $("chartContainer");
+        const sno = $("chartStationSelect").value;
+        const series = currentStationSeriesMap.get(sno);
+        if (!series || series.length < 2) {
+          container.innerHTML = `<div style="text-align:center;color:var(--muted);padding:32px;">選定站點至少需要 2 筆觀測資料才可繪製折線圖</div>`;
+          return;
+        }
+
+        const W = 960, H = 300;
+        const pad = { top: 28, right: 24, bottom: 48, left: 52 };
+        const plotW = W - pad.left - pad.right;
+        const plotH = H - pad.top - pad.bottom;
+
+        const xAt = (i) => pad.left + (i / (series.length - 1)) * plotW;
+        const yAt = (occ) => pad.top + (1 - Math.max(0, Math.min(1, occ))) * plotH;
+
+        const pathD = series.map((r, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(r.occupancy_rate).toFixed(1)}`).join(" ");
+
+        // Gridlines & Y labels
+        let gridSvg = "";
+        for (const pct of [0, 25, 50, 75, 100]) {
+          const y = yAt(pct / 100);
+          gridSvg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${pct === 0 ? "" : "4 4"}" />`;
+          gridSvg += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748b">${pct}%</text>`;
+        }
+
+        // X axis labels (~7 ticks)
+        let xTicksSvg = "";
+        const tickCount = Math.min(7, series.length);
+        for (let t = 0; t < tickCount; t++) {
+          const idx = Math.round(t * (series.length - 1) / (tickCount - 1));
+          const x = xAt(idx);
+          const lbl = series[idx].fetched_at.slice(5, 16);
+          xTicksSvg += `<text x="${x}" y="${H - 22}" text-anchor="middle" font-size="11" fill="#64748b">${lbl}</text>`;
+        }
+
+        // Markers for stockout, saturation, suspected rebalancing
+        let markersSvg = "";
+        series.forEach((r, i) => {
+          const x = xAt(i), y = yAt(r.occupancy_rate);
+          if (r.is_stockout) {
+            markersSvg += `<circle cx="${x}" cy="${y}" r="4" fill="#dc2626"><title>缺車 ${r.fetched_at}</title></circle>`;
+          } else if (r.is_saturation) {
+            markersSvg += `<circle cx="${x}" cy="${y}" r="4" fill="#ea580c"><title>滿站 ${r.fetched_at}</title></circle>`;
+          }
+          if (r._rebal === 1) {
+            markersSvg += `<polygon points="${x},${y - 12} ${x - 5},${y - 3} ${x + 5},${y - 3}" fill="#059669"><title>疑似補車 ${r.fetched_at} (${r.available_rent_bikes}台)</title></polygon>`;
+          } else if (r._rebal === -1) {
+            markersSvg += `<polygon points="${x},${y + 12} ${x - 5},${y + 3} ${x + 5},${y + 3}" fill="#2563eb"><title>疑似收車 ${r.fetched_at} (${r.available_rent_bikes}台)</title></polygon>`;
+          }
+        });
+
+        const title = `${series[0].sna}（總柱數 ${series[0].quantity}）`;
+        container.innerHTML = `
+          <svg id="chartSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;font-family:sans-serif;">
+            <rect width="${W}" height="${H}" fill="#ffffff" />
+            <text x="${pad.left}" y="18" font-size="13" font-weight="700" fill="#0f172a">${escapeHtml(title)}</text>
+            <g font-size="11" fill="#475569">
+              <circle cx="${W - 295}" cy="14" r="4" fill="#dc2626" /><text x="${W - 287}" y="18">缺車</text>
+              <circle cx="${W - 245}" cy="14" r="4" fill="#ea580c" /><text x="${W - 237}" y="18">滿站</text>
+              <polygon points="${W - 190},9 ${W - 195},18 ${W - 185},18" fill="#059669" /><text x="${W - 180}" y="18">疑似補車</text>
+              <polygon points="${W - 110},18 ${W - 115},9 ${W - 105},9" fill="#2563eb" /><text x="${W - 100}" y="18">疑似收車</text>
+            </g>
+            ${gridSvg}
+            <path d="${pathD}" fill="none" stroke="#d97706" stroke-width="2.2" />
+            ${markersSvg}
+            ${xTicksSvg}
+          </svg>
+        `;
+      }
+
+      function downloadChartPng() {
+        const svg = $("chartSvg");
+        if (!svg) { alert("目前沒有圖表可下載！"); return; }
+        const xml = new XMLSerializer().serializeToString(svg);
+        const img = new Image();
+        const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1920;
+          canvas.height = 600;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          const a = document.createElement("a");
+          a.download = `youbike_chart_${$("chartStationSelect").value}.png`;
+          a.href = canvas.toDataURL("image/png");
+          a.click();
+        };
+        img.src = url;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+
+      // ===== Wire Up UI Events =====
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+          btn.classList.add("active");
+          $(`tab-${btn.dataset.tab}`).classList.add("active");
+          if (btn.dataset.tab === "share") refreshShareViews();
+        });
+      });
+
+      $("btnLoadApi").addEventListener("click", loadStationCatalog);
+      $("stationSearch").addEventListener("input", renderStationList);
+      $("btnPresetNCCU").addEventListener("click", () => applyPreset(["政大", "政治大學", "捷運動物園", "捷運木柵"]));
+      $("btnPresetNTU").addEventListener("click", () => applyPreset(["捷運公館", "臺大", "捷運科技大樓"]));
+      $("btnClearStations").addEventListener("click", () => {
+        selectedSnoSet.clear();
+        saveConfig();
+        renderStationList();
+        renderSelectedChips();
+        renderLiveTable(allApiStations);
+      });
+
+      ["cfgStartDate", "cfgEndDate", "cfgStartTime", "cfgEndTime", "cfgInterval", "cfgWeekdaysOnly", "ghRepo", "ghBranch"]
+        .forEach(id => $(id).addEventListener("change", saveConfig));
+
+      $("btnStartAuto").addEventListener("click", startAutoCollect);
+      $("btnStopAuto").addEventListener("click", stopAutoCollect);
+      $("btnFetchOnce").addEventListener("click", () => collectSnapshot(true));
+      $("btnExportLocalCsv").addEventListener("click", () => {
+        downloadCsv(`youbike_local_${fmtDate(getTaipeiNow())}.csv`, CSV_HEADERS, localRecords);
+      });
+      $("btnClearLocal").addEventListener("click", () => {
+        if (!confirm("確定要清空瀏覽器本機累積的所有快照嗎？建議先匯出 CSV 備份。")) return;
+        localRecords = [];
+        saveLocalRecords();
+        logMsg("已清空本機累積資料。");
+      });
+
+      // Dropzone & file upload
+      const dz = $("dropzone");
+      dz.addEventListener("click", () => $("fileInput").click());
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+      dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+      dz.addEventListener("drop", async e => {
+        e.preventDefault();
+        dz.classList.remove("dragover");
+        await handleFiles(e.dataTransfer.files);
+      });
+      $("fileInput").addEventListener("change", async e => {
+        await handleFiles(e.target.files);
+        e.target.value = "";
+      });
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList).filter(f => f.name.toLowerCase().endsWith(".csv"));
+        if (!files.length) return;
+        let all = [];
+        for (const f of files) {
+          const txt = await f.text();
+          all = all.concat(parseCsvText(txt));
+        }
+        mergeRecords(all, `本機上傳 ${files.length} 檔`);
+      }
+
+      $("btnUseLocalData").addEventListener("click", () => {
+        if (!localRecords.length) { alert("本機目前尚未累積任何資料！"); return; }
+        mergeRecords(localRecords, "本機收集紀錄");
+      });
+      $("btnClearAnalyzeData").addEventListener("click", () => {
+        loadedRecords = [];
+        filteredRecords = [];
+        kpiSummary = [];
+        $("loadedSourceInfo").textContent = "目前載入：0 筆";
+        $("fltStartDt").value = "";
+        $("fltEndDt").value = "";
+        runFilterAndAnalyze();
+      });
+
+      $("btnLoadGithub").addEventListener("click", loadFromGithub);
+      $("btnApplyFilter").addEventListener("click", runFilterAndAnalyze);
+      $("btnQuickAM").addEventListener("click", () => {
+        $("fltWinStart").value = "07:30"; $("fltWinEnd").value = "09:30";
+        runFilterAndAnalyze();
+      });
+      $("btnQuickPM").addEventListener("click", () => {
+        $("fltWinStart").value = "17:00"; $("fltWinEnd").value = "19:30";
+        runFilterAndAnalyze();
+      });
+      $("btnQuickAllDay").addEventListener("click", () => {
+        $("fltWinStart").value = ""; $("fltWinEnd").value = "";
+        runFilterAndAnalyze();
+      });
+      $("chartStationSelect").addEventListener("change", drawStationChart);
+      $("btnDownloadPng").addEventListener("click", downloadChartPng);
+
+      $("btnExportFilteredCsv").addEventListener("click", () => {
+        downloadCsv(`youbike_filtered_${fmtDate(getTaipeiNow())}.csv`, CSV_HEADERS, filteredRecords);
+      });
+      $("btnExportKpiCsv").addEventListener("click", () => {
+        const headers = [
+          "sno", "sna", "quantity", "observations", "avg_occupancy_pct",
+          "stockout_rate_pct", "saturation_rate_pct", "effective_service_pct",
+          "suspected_replenish", "suspected_removal"
+        ];
+        downloadCsv(`youbike_kpi_${fmtDate(getTaipeiNow())}.csv`, headers, kpiSummary);
+      });
+
+      $("btnDownloadConfig").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(buildConfigObj(), null, 2)], { type: "application/json;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = "config.json"; a.click();
+        URL.revokeObjectURL(url);
+      });
+      $("btnCopyConfig").addEventListener("click", async () => {
+        await navigator.clipboard.writeText($("configPreview").textContent);
+        alert("已複製 config.json 內容！");
+      });
+      $("btnCopyShareUrl").addEventListener("click", async () => {
+        refreshShareViews();
+        await navigator.clipboard.writeText($("shareUrlPreview").value);
+        $("shareUrlMsg").textContent = "✅ 已複製！直接貼給組員即可。";
+      });
+
+      // ===== Init =====
+      loadFromStorage();
+      applyUrlParams();
+      refreshShareViews();
+      loadStationCatalog();
+    })();
+  </script>
+</body>
+</html>
