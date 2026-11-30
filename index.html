@@ -879,6 +879,12 @@
         }
       }
 
+      function getStationQty(s) {
+        const rent = Number(s.available_rent_bikes || 0);
+        const ret = Number(s.available_return_bikes || 0);
+        return Number(s.Quantity ?? s.quantity ?? s.total ?? (rent + ret)) || (rent + ret);
+      }
+
       function renderStationList() {
         const kw = $("stationSearch").value.trim().toLowerCase();
         const filtered = allApiStations.filter(s => {
@@ -895,11 +901,12 @@
         $("stationList").innerHTML = filtered.map(s => {
           const sno = String(s.sno);
           const sel = selectedSnoSet.has(sno);
+          const qty = getStationQty(s);
           return `
             <div class="station-item ${sel ? "selected" : ""}" data-sno="${sno}">
               <div>
                 <div><strong>${escapeHtml(s.sna)}</strong></div>
-                <div class="station-meta">${sno} ・ ${escapeHtml(s.sarea || "")} ・ 總柱數 ${s.quantity} ・ 可借 ${s.available_rent_bikes} / 可還 ${s.available_return_bikes}</div>
+                <div class="station-meta">${sno} ・ ${escapeHtml(s.sarea || "")} ・ 總柱數 ${qty} ・ 可借 ${s.available_rent_bikes} / 可還 ${s.available_return_bikes}</div>
               </div>
               <input type="checkbox" ${sel ? "checked" : ""} tabindex="-1" />
             </div>
@@ -1001,7 +1008,7 @@
           const fetchedAt = fmtDateTime(now);
           const picked = data.filter(s => selectedSnoSet.has(String(s.sno)));
           picked.forEach(s => {
-            const qty = Number(s.quantity || 0);
+            const qty = getStationQty(s);
             const rent = Number(s.available_rent_bikes || 0);
             const ret = Number(s.available_return_bikes || 0);
             localRecords.push({
@@ -1039,7 +1046,7 @@
           return;
         }
         tbody.innerHTML = picked.map(s => {
-          const qty = Number(s.quantity || 0);
+          const qty = getStationQty(s);
           const rent = Number(s.available_rent_bikes || 0);
           const ret = Number(s.available_return_bikes || 0);
           const pct = qty > 0 ? Math.round((rent / qty) * 100) : 0;
@@ -1149,12 +1156,12 @@
           const obj = {};
           headers.forEach((h, idx) => { obj[h] = rows[i][idx] ?? ""; });
           // Normalize numeric fields
-          obj.quantity = Number(obj.quantity || 0);
           obj.available_rent_bikes = Number(obj.available_rent_bikes || 0);
           obj.available_return_bikes = Number(obj.available_return_bikes || 0);
+          obj.quantity = Number(obj.quantity || 0) || (obj.available_rent_bikes + obj.available_return_bikes);
           obj.is_stockout = obj.is_stockout !== "" ? Number(obj.is_stockout) : (obj.available_rent_bikes === 0 ? 1 : 0);
           obj.is_saturation = obj.is_saturation !== "" ? Number(obj.is_saturation) : (obj.available_return_bikes === 0 ? 1 : 0);
-          if (obj.occupancy_rate === "" || obj.occupancy_rate === undefined) {
+          if (obj.occupancy_rate === "" || obj.occupancy_rate === undefined || (Number(obj.occupancy_rate) === 0 && obj.available_rent_bikes > 0)) {
             obj.occupancy_rate = obj.quantity > 0 ? +(obj.available_rent_bikes / obj.quantity).toFixed(4) : 0;
           } else {
             obj.occupancy_rate = Number(obj.occupancy_rate);
