@@ -86,7 +86,8 @@ def search_stations(keyword: str) -> None:
     print(f"{'sno':<12} {'sarea':<6} {'柱數':>4}  {'站名'}")
     print("-" * 60)
     for s in matches:
-        print(f"{s['sno']:<12} {s.get('sarea', ''):<6} {s.get('quantity', 0):>4}  {s['sna']}")
+        qty = int(s.get("Quantity") or s.get("quantity") or s.get("total") or (int(s.get("available_rent_bikes", 0) or 0) + int(s.get("available_return_bikes", 0) or 0)))
+        print(f"{s['sno']:<12} {s.get('sarea', ''):<6} {qty:>4}  {s['sna']}")
 
 
 def collect(force: bool = False) -> None:
@@ -115,9 +116,9 @@ def collect(force: bool = False) -> None:
 
     rows = []
     for s in selected:
-        qty = int(s.get("quantity", 0) or 0)
         rent = int(s.get("available_rent_bikes", 0) or 0)
         ret = int(s.get("available_return_bikes", 0) or 0)
+        qty = int(s.get("Quantity") or s.get("quantity") or s.get("total") or (rent + ret))
         occ = round(rent / qty, 4) if qty > 0 else ""
         rows.append([
             fetched_at,
